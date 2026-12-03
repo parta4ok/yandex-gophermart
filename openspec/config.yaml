@@ -1,0 +1,38 @@
+schema: spec-driven
+
+context: |
+  Language: Russian
+  All artifacts must be written in Russian.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  Project: graduation project of the Yandex Practicum Go developer course,
+  "Gophermart" loyalty points system. It is a learning project.
+  SPECIFICATION.md in the repository root is the source of truth for the HTTP API,
+  status codes and configuration. Do not edit it and do not contradict it.
+  docs/requirements.md adds requirements from the full course assignment and
+  is equally binding.
+
+  Constraints:
+  - Storage is PostgreSQL.
+  - Authentication data is passed in cookies or the Authorization header.
+  - Unit tests must cover at least 60% of the code of the whole system.
+  - Every package and every exported function, type and variable is documented.
+  - Integration tests (database, external services) are optional.
+  - The accrual system (binaries in cmd/accrual) is an external black box.
+    It is not modified; it is only called over HTTP.
+  - The CI workflows in .github come from the course template and are not edited
+    by hand. They require cmd/gophermart to build, and run statictest
+    (go vet) and the gophermarttest integration tests.
+
+rules:
+  proposal:
+    - State what is out of scope.
+    - Keep each change small enough to be implemented and reviewed on its own.
+  specs:
+    - Cover every status code that SPECIFICATION.md lists for the affected endpoints.
+  design:
+    - For each significant decision, name the considered alternatives and why they were rejected.
+    - Cover concurrency wherever balance or order state is modified.
+  tasks:
+    - Include tests in the tasks for the behaviour they verify.
+    - Finish with running gofmt, go vet ./... and go test ./...
