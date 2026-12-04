@@ -57,9 +57,9 @@
 
 ## 3.3 adapters: PostgreSQL, пул, миграции, пользователи (gm-qnu.3)
 
-- [ ] 3.3.1 Реализовать хранилище с пулом, запуском и остановкой, миграции `users` и `balances` в `pkg/migrations/postgres` с `embed.FS`; подготовить запуск тестовой PostgreSQL в Docker; тесты с тегом `integration` подтверждают `up` и `down` на настоящей базе
-- [ ] 3.3.2 Реализовать `UserStorage`; тесты на настоящей PostgreSQL: создание вместе с балансом, занятый логин, одновременную регистрацию, отсутствие пользователя и откат
-- [ ] 3.3.3 Проверить группу: `gofmt`, `go vet ./...`, `golangci-lint run`, `go test ./...`, `go test -tags=integration ./internal/adapter/storage/...` без замечаний
+- [x] 3.3.1 Реализовать хранилище с пулом, запуском и остановкой, миграции `users` и `balances` в `pkg/migrations/postgres` с `embed.FS`; подготовить запуск тестовой PostgreSQL в Docker; тесты с тегом `integration` подтверждают `up` и `down` на настоящей базе
+- [x] 3.3.2 Реализовать `UserStorage`; тесты на настоящей PostgreSQL: создание вместе с балансом, занятый логин, одновременную регистрацию, отсутствие пользователя и откат
+- [x] 3.3.3 Проверить группу: `gofmt`, `go vet ./...`, `golangci-lint run`, `go test ./...`, `go test -tags=integration ./internal/adapter/storage/...` без замечаний
 
 ## 3.4 adapters: PostgreSQL, заказы и зачисление (gm-qnu.4)
 
