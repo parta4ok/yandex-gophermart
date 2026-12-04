@@ -193,7 +193,7 @@ func TestListenerStopHonoursDeadline(t *testing.T) {
 func TestServerStartAndStop(t *testing.T) {
 	t.Parallel()
 
-	server, err := public.NewServer(serverSettings(t, freeAddress(t)), noop.NewLogger())
+	server, err := public.NewServer(serverSettings(t, freeAddress(t)), noop.NewLogger(), newFixture(t).dependencies())
 	require.NoError(t, err)
 	require.NotNil(t, server.Handler())
 
@@ -209,7 +209,7 @@ func TestServerStartFailsOnBusyAddress(t *testing.T) {
 
 	t.Cleanup(func() { _ = busy.Close() })
 
-	server, err := public.NewServer(serverSettings(t, busy.Addr().String()), noop.NewLogger())
+	server, err := public.NewServer(serverSettings(t, busy.Addr().String()), noop.NewLogger(), newFixture(t).dependencies())
 	require.NoError(t, err)
 
 	require.Error(t, server.Start(t.Context()))
@@ -218,7 +218,10 @@ func TestServerStartFailsOnBusyAddress(t *testing.T) {
 func TestConstructorsRejectNilDependencies(t *testing.T) {
 	t.Parallel()
 
-	_, err := public.NewServer(nil, noop.NewLogger())
+	_, err := public.NewServer(nil, noop.NewLogger(), newFixture(t).dependencies())
+	require.ErrorIs(t, err, entities.ErrInvalidParam)
+
+	_, err = public.NewServer(serverSettings(t, ":0"), noop.NewLogger(), public.Dependencies{})
 	require.ErrorIs(t, err, entities.ErrInvalidParam)
 
 	_, err = public.NewErrorResponder(nil)

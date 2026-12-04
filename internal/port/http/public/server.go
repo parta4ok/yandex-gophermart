@@ -8,6 +8,7 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/parta4ok/yandex-gophermart/internal/entities"
+	"github.com/parta4ok/yandex-gophermart/internal/port"
 	"github.com/parta4ok/yandex-gophermart/toolkit/config"
 	"github.com/parta4ok/yandex-gophermart/toolkit/logger"
 	"github.com/parta4ok/yandex-gophermart/toolkit/middleware"
@@ -16,22 +17,34 @@ import (
 // maxBodySize — наибольший размер тела запроса после распаковки.
 const maxBodySize = 1 << 20
 
+// Dependencies — всё, что нужно обработчикам сервера.
+type Dependencies struct {
+	// Auth регистрирует пользователей и выполняет вход.
+	Auth port.AuthService
+	// Tokens задаёт срок жизни cookie с токеном.
+	Tokens config.TokenConfig
+	// Cookies настраивает cookie с токеном.
+	Cookies config.CookieConfig
+}
+
 // Server — публичный HTTP-сервер системы лояльности.
 type Server struct {
-	router   *chi.Mux
-	listener *Listener
-	errors   *ErrorResponder
+	router       *chi.Mux
+	listener     *Listener
+	errors       *ErrorResponder
+	dependencies Dependencies
 }
 
 // NewServer создаёт сервер с общими для всех маршрутов обработчиками:
 // журналированием, восстановлением после паники, сжатием и ограничением тела.
-// Возвращает ошибку, если настройки или логгер не заданы.
-func NewServer(settings config.HTTPServerConfig, log logger.Logger) (*Server, error) {
-	if settings == nil || log == nil {
+// Возвращает ошибку, если настройки, логгер или какая-либо зависимость не
+// заданы.
+func NewServer(settings config.HTTPServerConfig, log logger.Logger, dependencies Dependencies) (*Server, error) {
+	if settings == nil || log == nil || !dependencies.complete() {
 		return nil, errors.Wrap(entities.ErrInvalidParam, "new server: dependency is nil")
 	}
 
-	server := &Server{router: chi.NewRouter()}
+	server := &Server{router: chi.NewRouter(), dependencies: dependencies}
 
 	if err := server.useMiddleware(log); err != nil {
 		return nil, errors.Wrap(err, "new server")
@@ -43,6 +56,7 @@ func NewServer(settings config.HTTPServerConfig, log logger.Logger) (*Server, er
 	}
 
 	server.errors = responder
+	server.registerRoutes()
 
 	listener, err := NewListener(settings, server.router)
 	if err != nil {
@@ -67,6 +81,17 @@ func (s *Server) Start(ctx context.Context) error {
 // Stop корректно останавливает сервер.
 func (s *Server) Stop(ctx context.Context) error {
 	return s.listener.Stop(ctx)
+}
+
+// registerRoutes регистрирует маршруты API.
+func (s *Server) registerRoutes() {
+	s.router.Method(http.MethodPost, pathRegister, http.HandlerFunc(s.register))
+	s.router.Method(http.MethodPost, pathLogin, http.HandlerFunc(s.login))
+}
+
+// complete сообщает, что заданы все зависимости.
+func (d Dependencies) complete() bool {
+	return d.Auth != nil && d.Tokens != nil && d.Cookies != nil
 }
 
 // useMiddleware подключает общие обработчики. Порядок важен: журнал видит итог
