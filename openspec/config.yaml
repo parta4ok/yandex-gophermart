@@ -11,6 +11,7 @@ context: |
   status codes and configuration. Do not edit it and do not contradict it.
   docs/requirements.md adds requirements from the full course assignment and
   is equally binding.
+  docs/roadmap.md holds the agreed architecture, decisions and task breakdown.
 
   Constraints:
   - Storage is PostgreSQL.
@@ -27,12 +28,15 @@ context: |
 rules:
   proposal:
     - State what is out of scope.
-    - Keep each change small enough to be implemented and reviewed on its own.
+    - The service is delivered as a single change; organise specs by behaviour,
+      not by code layer.
   specs:
     - Cover every status code that SPECIFICATION.md lists for the affected endpoints.
   design:
     - For each significant decision, name the considered alternatives and why they were rejected.
     - Cover concurrency wherever balance or order state is modified.
   tasks:
+    - Group tasks exactly as the task list in docs/roadmap.md, keeping its
+      numbering and order. Each group is implemented and reviewed on its own.
     - Include tests in the tasks for the behaviour they verify.
     - Finish with running gofmt, go vet ./... and go test ./...
