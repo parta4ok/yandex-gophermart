@@ -63,10 +63,10 @@
 
 ## 3.4 adapters: PostgreSQL, заказы и зачисление (gm-qnu.4)
 
-- [ ] 3.4.1 Добавить в `pkg/migrations/postgres` миграцию `orders` с индексами; тест подтверждает `up` и `down` на настоящей PostgreSQL
-- [ ] 3.4.2 Реализовать `OrderStorage`; тесты на настоящей PostgreSQL: вставку, оба вида дубликата, одновременную загрузку и сортировку
-- [ ] 3.4.3 Реализовать `AccrualStorage`; тесты на настоящей PostgreSQL: захват, одновременное зачисление ровно один раз, завершённый заказ и откат
-- [ ] 3.4.4 Проверить группу: `gofmt`, `go vet ./...`, `golangci-lint run`, `go test ./...`, `go test -tags=integration ./internal/adapter/storage/...` без замечаний
+- [x] 3.4.1 Добавить в `pkg/migrations/postgres` миграцию `orders` с индексами; тест подтверждает `up` и `down` на настоящей PostgreSQL
+- [x] 3.4.2 Реализовать `OrderStorage`; тесты на настоящей PostgreSQL: вставку, оба вида дубликата, одновременную загрузку и сортировку
+- [x] 3.4.3 Реализовать `AccrualStorage`; тесты на настоящей PostgreSQL: захват, одновременное зачисление ровно один раз, завершённый заказ и откат
+- [x] 3.4.4 Проверить группу: `gofmt`, `go vet ./...`, `golangci-lint run`, `go test ./...`, `go test -tags=integration ./internal/adapter/storage/...` без замечаний
 
 ## 3.5 adapters: PostgreSQL, баланс и списания (gm-qnu.5)
 
