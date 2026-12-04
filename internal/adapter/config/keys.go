@@ -14,6 +14,7 @@ const (
 	keyBatchSize       = "worker.batch_size"
 	keyPollInterval    = "worker.poll_interval"
 	keyRetryDelay      = "worker.retry_delay"
+	keyLeaseDuration   = "worker.lease_duration"
 	keyShutdownTimeout = "application.shutdown_timeout"
 )
 
@@ -31,6 +32,7 @@ const (
 	defaultBatchSize       = 32
 	defaultPollInterval    = "1s"
 	defaultRetryDelay      = "1s"
+	defaultLeaseDuration   = "30s"
 	defaultShutdownTimeout = "10s"
 )
 

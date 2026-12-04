@@ -38,6 +38,10 @@ const (
 		WHERE orders.number = claimed.number
 		RETURNING orders.number, orders.user_id, orders.status, orders.accrual, orders.uploaded_at`
 
+	postponeOrderQuery = `UPDATE orders
+		SET next_check_at = now() + $2::interval
+		WHERE number = $1 AND status IN ('NEW', 'PROCESSING')`
+
 	finishOrderQuery = `UPDATE orders
 		SET status = $2, accrual = $3
 		WHERE number = $1 AND status IN ('NEW', 'PROCESSING')
@@ -131,15 +135,29 @@ func (s *Storage) OrdersByUser(ctx context.Context, userID int64) ([]*entities.O
 }
 
 // ClaimPending возвращает не больше limit незавершённых заказов, дольше всех
-// ждущих опроса, и откладывает их повторную выдачу на delay. Одновременные
-// вызовы не получают один и тот же заказ.
-func (s *Storage) ClaimPending(ctx context.Context, limit int, delay time.Duration) ([]*entities.Order, error) {
-	orders, err := s.queryOrders(ctx, claimOrdersQuery, limit, delay)
+// ждущих опроса, и закрепляет их на время lease. Одновременные вызовы не
+// получают один и тот же заказ.
+func (s *Storage) ClaimPending(ctx context.Context, limit int, lease time.Duration) ([]*entities.Order, error) {
+	orders, err := s.queryOrders(ctx, claimOrdersQuery, limit, lease)
 	if err != nil {
 		return nil, errors.Wrap(err, "claim pending orders")
 	}
 
 	return orders, nil
+}
+
+// Postpone назначает следующую выдачу незавершённого заказа не раньше чем через
+// delay. Завершённый заказ не меняется.
+func (s *Storage) Postpone(ctx context.Context, number entities.OrderNumber, delay time.Duration) error {
+	if s.pool == nil {
+		return errors.Wrap(errNotStarted, "postpone order")
+	}
+
+	if _, err := s.pool.Exec(ctx, postponeOrderQuery, number.String(), delay); err != nil {
+		return errors.Wrap(err, "postpone order")
+	}
+
+	return nil
 }
 
 // SaveResult сохраняет статус и начисление заказа и в той же транзакции

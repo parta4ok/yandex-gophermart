@@ -31,6 +31,7 @@ func (s sources) defaults() koanf.Provider {
 		keyBatchSize:       defaultBatchSize,
 		keyPollInterval:    defaultPollInterval,
 		keyRetryDelay:      defaultRetryDelay,
+		keyLeaseDuration:   defaultLeaseDuration,
 		keyShutdownTimeout: defaultShutdownTimeout,
 	})
 }

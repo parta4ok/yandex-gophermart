@@ -52,6 +52,8 @@ func TestNewConfigDefaults(t *testing.T) {
 	assert.Equal(t, 32, loaded.BatchSize())
 	assert.Equal(t, time.Second, loaded.PollInterval())
 	assert.Equal(t, time.Second, loaded.RetryDelay())
+	assert.Equal(t, 30*time.Second, loaded.LeaseDuration())
+	assert.Greater(t, loaded.LeaseDuration(), loaded.RequestTimeout())
 	assert.Equal(t, 10*time.Second, loaded.ShutdownTimeout())
 }
 

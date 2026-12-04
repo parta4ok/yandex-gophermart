@@ -28,6 +28,7 @@ type Config struct {
 	batchSize       int
 	pollInterval    time.Duration
 	retryDelay      time.Duration
+	leaseDuration   time.Duration
 	shutdownTimeout time.Duration
 }
 
@@ -100,6 +101,12 @@ func (c *Config) PollInterval() time.Duration {
 // повторно.
 func (c *Config) RetryDelay() time.Duration {
 	return c.retryDelay
+}
+
+// LeaseDuration возвращает, на сколько захваченный заказ закрепляется за
+// обработчиком.
+func (c *Config) LeaseDuration() time.Duration {
+	return c.leaseDuration
 }
 
 // SigningKey возвращает копию ключа подписи токенов.
@@ -233,6 +240,7 @@ func (c *Config) readDurations(loader *koanf.Koanf) error {
 		keyRequestTimeout:  &c.requestTimeout,
 		keyPollInterval:    &c.pollInterval,
 		keyRetryDelay:      &c.retryDelay,
+		keyLeaseDuration:   &c.leaseDuration,
 		keyShutdownTimeout: &c.shutdownTimeout,
 	}
 

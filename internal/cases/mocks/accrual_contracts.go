@@ -43,18 +43,32 @@ func (m *MockAccrualStorage) EXPECT() *MockAccrualStorageMockRecorder {
 }
 
 // ClaimPending mocks base method.
-func (m *MockAccrualStorage) ClaimPending(ctx context.Context, limit int, delay time.Duration) ([]*entities.Order, error) {
+func (m *MockAccrualStorage) ClaimPending(ctx context.Context, limit int, lease time.Duration) ([]*entities.Order, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ClaimPending", ctx, limit, delay)
+	ret := m.ctrl.Call(m, "ClaimPending", ctx, limit, lease)
 	ret0, _ := ret[0].([]*entities.Order)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // ClaimPending indicates an expected call of ClaimPending.
-func (mr *MockAccrualStorageMockRecorder) ClaimPending(ctx, limit, delay any) *gomock.Call {
+func (mr *MockAccrualStorageMockRecorder) ClaimPending(ctx, limit, lease any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ClaimPending", reflect.TypeOf((*MockAccrualStorage)(nil).ClaimPending), ctx, limit, delay)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ClaimPending", reflect.TypeOf((*MockAccrualStorage)(nil).ClaimPending), ctx, limit, lease)
+}
+
+// Postpone mocks base method.
+func (m *MockAccrualStorage) Postpone(ctx context.Context, number entities.OrderNumber, delay time.Duration) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Postpone", ctx, number, delay)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Postpone indicates an expected call of Postpone.
+func (mr *MockAccrualStorageMockRecorder) Postpone(ctx, number, delay any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Postpone", reflect.TypeOf((*MockAccrualStorage)(nil).Postpone), ctx, number, delay)
 }
 
 // SaveResult mocks base method.
@@ -135,18 +149,32 @@ func (m *MockAccrualProcessor) EXPECT() *MockAccrualProcessorMockRecorder {
 }
 
 // Claim mocks base method.
-func (m *MockAccrualProcessor) Claim(ctx context.Context, limit int, delay time.Duration) ([]*entities.Order, error) {
+func (m *MockAccrualProcessor) Claim(ctx context.Context, limit int, lease time.Duration) ([]*entities.Order, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Claim", ctx, limit, delay)
+	ret := m.ctrl.Call(m, "Claim", ctx, limit, lease)
 	ret0, _ := ret[0].([]*entities.Order)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Claim indicates an expected call of Claim.
-func (mr *MockAccrualProcessorMockRecorder) Claim(ctx, limit, delay any) *gomock.Call {
+func (mr *MockAccrualProcessorMockRecorder) Claim(ctx, limit, lease any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Claim", reflect.TypeOf((*MockAccrualProcessor)(nil).Claim), ctx, limit, delay)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Claim", reflect.TypeOf((*MockAccrualProcessor)(nil).Claim), ctx, limit, lease)
+}
+
+// Postpone mocks base method.
+func (m *MockAccrualProcessor) Postpone(ctx context.Context, order *entities.Order, delay time.Duration) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Postpone", ctx, order, delay)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Postpone indicates an expected call of Postpone.
+func (mr *MockAccrualProcessorMockRecorder) Postpone(ctx, order, delay any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Postpone", reflect.TypeOf((*MockAccrualProcessor)(nil).Postpone), ctx, order, delay)
 }
 
 // Process mocks base method.

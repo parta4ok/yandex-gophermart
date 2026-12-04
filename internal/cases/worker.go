@@ -64,9 +64,17 @@ func (g *PauseGate) remaining() time.Duration {
 	return time.Until(g.until)
 }
 
-// Worker в фоне обрабатывает незавершённые заказы. Диспетчер периодически
-// получает партию заказов и раздаёт её пулу из фиксированного числа
-// обработчиков. Заказ, который не удалось обработать, будет получен снова.
+// job — захваченный заказ и момент, до которого его нужно обработать.
+type job struct {
+	order    *entities.Order
+	deadline time.Time
+}
+
+// Worker в фоне обрабатывает незавершённые заказы пулом из фиксированного числа
+// обработчиков. Диспетчер захватывает заказы на срок аренды по числу свободных
+// обработчиков. После обработки следующий опрос заказа откладывается на паузу
+// перед повтором. Обработка не длится дольше аренды, поэтому один заказ не
+// обрабатывается дважды одновременно.
 type Worker struct {
 	processor AccrualProcessor
 	log       logger.Logger
@@ -76,6 +84,7 @@ type Worker struct {
 	batchSize    int
 	pollInterval time.Duration
 	retryDelay   time.Duration
+	lease        time.Duration
 
 	mutex   sync.Mutex
 	started bool
@@ -100,10 +109,12 @@ func NewWorker(processor AccrualProcessor, settings config.WorkerPoolConfig, log
 		batchSize:    settings.BatchSize(),
 		pollInterval: settings.PollInterval(),
 		retryDelay:   settings.RetryDelay(),
+		lease:        settings.LeaseDuration(),
 		done:         make(chan struct{}),
 	}
 
-	if worker.count <= 0 || worker.batchSize <= 0 || worker.pollInterval <= 0 || worker.retryDelay <= 0 {
+	if worker.count <= 0 || worker.batchSize <= 0 || worker.pollInterval <= 0 ||
+		worker.retryDelay <= 0 || worker.lease <= 0 {
 		return nil, errors.Wrap(entities.ErrInvalidParam, "new worker: settings must be positive")
 	}
 
@@ -123,16 +134,22 @@ func (w *Worker) Start(ctx context.Context) error {
 
 	defer close(w.done)
 
-	orders := make(chan *entities.Order)
+	// Каждый обработчик представлен одним жетоном в free, пока свободен. Заказов
+	// захватывается не больше, чем есть жетонов, поэтому захваченный заказ не
+	// ждёт в очереди и его аренда не истекает впустую.
+	jobs := make(chan job, w.count)
+	free := make(chan struct{}, w.count)
 
 	var pool sync.WaitGroup
 
 	for range w.count {
-		pool.Go(func() { w.consume(ctx, orders) })
+		free <- struct{}{}
+
+		pool.Go(func() { w.consume(ctx, jobs, free) })
 	}
 
-	w.dispatch(ctx, orders)
-	close(orders)
+	w.dispatch(ctx, jobs, free)
+	close(jobs)
 	pool.Wait()
 
 	return nil
@@ -180,21 +197,23 @@ func (w *Worker) markStarted(cancel context.CancelFunc) (bool, error) {
 	return false, nil
 }
 
-// dispatch получает партии заказов и передаёт их обработчикам, пока не отменён
-// ctx. Новая партия не запрашивается, пока не роздана предыдущая.
-func (w *Worker) dispatch(ctx context.Context, orders chan<- *entities.Order) {
+// dispatch захватывает заказы для свободных обработчиков, пока не отменён ctx.
+// Если нашлось меньше заказов, чем можно было взять, следующий захват
+// выполняется через интервал опроса.
+func (w *Worker) dispatch(ctx context.Context, jobs chan<- job, free chan struct{}) {
 	for w.gate.Wait(ctx) == nil {
-		claimed, err := w.processor.Claim(ctx, w.batchSize, w.retryDelay)
-		if err != nil && ctx.Err() == nil {
-			w.log.Error("claim orders", "error", err.Error())
+		limit := w.reserve(ctx, free)
+		if limit == 0 {
+			return
 		}
 
-		for _, order := range claimed {
-			select {
-			case orders <- order:
-			case <-ctx.Done():
-				return
-			}
+		claimed := w.claim(ctx, limit, jobs)
+		for range limit - claimed {
+			free <- struct{}{}
+		}
+
+		if claimed == limit {
+			continue
 		}
 
 		select {
@@ -205,30 +224,124 @@ func (w *Worker) dispatch(ctx context.Context, orders chan<- *entities.Order) {
 	}
 }
 
-// consume обрабатывает заказы из канала, соблюдая общую паузу.
-func (w *Worker) consume(ctx context.Context, orders <-chan *entities.Order) {
-	for order := range orders {
+// reserve дожидается свободного обработчика и забирает жетоны всех свободных, но
+// не больше размера партии. Возвращает 0, если ctx отменён или за время
+// ожидания началась пауза: тогда жетон возвращается.
+func (w *Worker) reserve(ctx context.Context, free chan struct{}) int {
+	select {
+	case <-ctx.Done():
+		return 0
+	case <-free:
+	}
+
+	if w.gate.remaining() > 0 {
+		free <- struct{}{}
+
 		if w.gate.Wait(ctx) != nil {
-			return
+			return 0
 		}
 
-		if err := w.processor.Process(ctx, order); err != nil && ctx.Err() == nil {
-			w.handle(order, err)
+		<-free
+	}
+
+	reserved := 1
+
+	for reserved < w.batchSize {
+		select {
+		case <-free:
+			reserved++
+		default:
+			return reserved
 		}
+	}
+
+	return reserved
+}
+
+// claim захватывает не больше limit заказов, передаёт их обработчикам и
+// возвращает их число.
+func (w *Worker) claim(ctx context.Context, limit int, jobs chan<- job) int {
+	// Срок отсчитывается до захвата, поэтому наступает не позже конца аренды.
+	deadline := time.Now().Add(w.lease)
+
+	orders, err := w.processor.Claim(ctx, limit, w.lease)
+	if err != nil {
+		if ctx.Err() == nil {
+			w.log.Error("claim orders", "error", err.Error())
+		}
+
+		return 0
+	}
+
+	orders = orders[:min(len(orders), limit)]
+	for _, order := range orders {
+		jobs <- job{order: order, deadline: deadline}
+	}
+
+	return len(orders)
+}
+
+// consume обрабатывает захваченные заказы и после каждого объявляет обработчика
+// свободным. При остановке оставшиеся заказы не обрабатываются и вернутся в
+// опрос по истечении аренды.
+func (w *Worker) consume(ctx context.Context, jobs <-chan job, free chan<- struct{}) {
+	for claimed := range jobs {
+		if ctx.Err() == nil {
+			w.work(ctx, claimed)
+		}
+
+		free <- struct{}{}
 	}
 }
 
-// handle реагирует на неудачную обработку заказа.
-func (w *Worker) handle(order *entities.Order, err error) {
+// work обрабатывает один заказ и назначает время его следующего опроса. Во время
+// общей паузы заказ не удерживается, а откладывается до её конца.
+func (w *Worker) work(ctx context.Context, claimed job) {
+	if pause := w.gate.remaining(); pause > 0 {
+		w.postpone(ctx, claimed.order, pause)
+
+		return
+	}
+
+	processing, cancel := context.WithDeadline(ctx, claimed.deadline)
+	defer cancel()
+
+	delay := w.retryDelay
+	if err := w.processor.Process(processing, claimed.order); err != nil {
+		if ctx.Err() != nil {
+			return
+		}
+
+		delay = w.handle(claimed.order, err)
+	}
+
+	w.postpone(ctx, claimed.order, delay)
+}
+
+// postpone назначает следующий опрос заказа. При неудаче заказ вернётся в опрос
+// по истечении аренды.
+func (w *Worker) postpone(ctx context.Context, order *entities.Order, delay time.Duration) {
+	if err := w.processor.Postpone(ctx, order, delay); err != nil && ctx.Err() == nil {
+		w.log.Warn("postpone order", "order", order.Number().String(), "error", err.Error())
+	}
+}
+
+// handle реагирует на неудачную обработку заказа и возвращает, через какое время
+// опросить его снова.
+func (w *Worker) handle(order *entities.Order, err error) time.Duration {
 	var rateLimit *entities.RateLimitError
 
 	switch {
 	case errors.As(err, &rateLimit):
 		w.gate.Pause(rateLimit.RetryAfter())
 		w.log.Warn("accrual requests paused", "pause", rateLimit.RetryAfter())
+
+		return max(rateLimit.RetryAfter(), w.retryDelay)
 	case errors.Is(err, entities.ErrNotFound):
 		w.log.Debug("order is not registered in accrual", "order", order.Number().String())
 	default:
 		w.log.Warn("process order", "order", order.Number().String(), "error", err.Error())
 	}
+
+	return w.retryDelay
 }
