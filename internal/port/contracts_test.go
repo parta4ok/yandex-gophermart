@@ -7,3 +7,4 @@ import (
 
 // Проверка на этапе компиляции: сервисы cases реализуют входные порты.
 var _ port.AuthService = (*cases.AuthService)(nil)
+var _ port.OrderService = (*cases.OrderService)(nil)
