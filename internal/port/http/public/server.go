@@ -23,6 +23,8 @@ type Dependencies struct {
 	Auth port.AuthService
 	// Orders принимает номера заказов и выдаёт их список.
 	Orders port.OrderService
+	// Balance показывает накопительный счёт и списывает баллы.
+	Balance port.BalanceService
 	// Authentication защищает маршруты пользователя: пропускает только
 	// аутентифицированные запросы и помещает пользователя в контекст.
 	Authentication func(http.Handler) http.Handler
@@ -104,12 +106,16 @@ func (s *Server) registerRoutes() {
 		protected.Use(s.dependencies.Authentication)
 		protected.Method(http.MethodPost, pathOrders, http.HandlerFunc(s.uploadOrder))
 		protected.Method(http.MethodGet, pathOrders, http.HandlerFunc(s.listOrders))
+		protected.Method(http.MethodGet, pathBalance, http.HandlerFunc(s.getBalance))
+		protected.Method(http.MethodPost, pathWithdraw, http.HandlerFunc(s.withdraw))
+		protected.Method(http.MethodGet, pathWithdrawals, http.HandlerFunc(s.listWithdrawals))
 	})
 }
 
 // complete сообщает, что заданы все зависимости.
 func (d Dependencies) complete() bool {
-	return d.Auth != nil && d.Orders != nil && d.Authentication != nil && d.Tokens != nil && d.Cookies != nil
+	return d.Auth != nil && d.Orders != nil && d.Balance != nil &&
+		d.Authentication != nil && d.Tokens != nil && d.Cookies != nil
 }
 
 // useMiddleware подключает общие обработчики. Порядок важен: журнал видит итог
