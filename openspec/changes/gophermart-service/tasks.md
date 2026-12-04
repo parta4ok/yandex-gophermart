@@ -129,9 +129,9 @@
 
 ## 6.2 application: интеграционные тесты (gm-4oc.2)
 
-- [ ] 6.2.1 Добавить сквозной тест с настоящими PostgreSQL и accrual от регистрации до списания; `go test -tags=integration ./...` проходит
-- [ ] 6.2.2 Прогнать `gophermarttest` в CI; задача `gophermart` зелёная
-- [ ] 6.2.3 Проверить группу: `gofmt`, `go vet ./...`, `golangci-lint run`, `go test -race ./...` без замечаний
+- [x] 6.2.1 Добавить сквозной тест с настоящими PostgreSQL и accrual от регистрации до списания; `go test -tags=integration ./...` проходит
+- [x] 6.2.2 Прогнать `gophermarttest` в CI; задача `gophermart` зелёная
+- [x] 6.2.3 Проверить группу: `gofmt`, `go vet ./...`, `golangci-lint run`, `go test -race ./...` без замечаний
 
 ## 6.3 application: сдача (gm-4oc.3)
 
