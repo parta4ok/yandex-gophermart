@@ -17,8 +17,8 @@
 
 ## 1.3 entities: Balance, Withdrawal (gm-3a5.3)
 
-- [ ] 1.3.1 Реализовать `Balance` и `Withdrawal`; тесты на сумму не больше нуля и инварианты баланса
-- [ ] 1.3.2 Проверить группу: `gofmt`, `go vet ./...`, `golangci-lint run`, `go test ./...` без замечаний
+- [x] 1.3.1 Реализовать `Balance` и `Withdrawal`; тесты на сумму не больше нуля и инварианты баланса
+- [x] 1.3.2 Проверить группу: `gofmt`, `go vet ./...`, `golangci-lint run`, `go test ./...` без замечаний
 
 ## 2.1 cases: регистрация и вход (gm-r3g.1)
 
