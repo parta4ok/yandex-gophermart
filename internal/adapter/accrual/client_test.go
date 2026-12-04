@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -207,4 +208,34 @@ func TestNewClientRejectsInvalidSettings(t *testing.T) {
 
 	_, err = accrual.NewClient(settings(t, "http://localhost", 0))
 	require.ErrorIs(t, err, entities.ErrInvalidParam)
+}
+
+func TestOrderAccrualRejectsExtraData(t *testing.T) {
+	t.Parallel()
+
+	const valid = `{"order":"12345678903","status":"PROCESSED","accrual":5}`
+
+	bodies := map[string]string{
+		"trailing garbage": valid + "garbage",
+		"second object":    valid + valid,
+		"trailing brace":   valid + "}",
+		"too large":        valid + strings.Repeat(" ", 1<<20),
+	}
+
+	for name, body := range bodies {
+		result, err := request(t, respond(http.StatusOK, body), time.Second)
+
+		require.Error(t, err, name)
+		assert.Nil(t, result, name)
+	}
+}
+
+func TestOrderAccrualAllowsTrailingSpace(t *testing.T) {
+	t.Parallel()
+
+	result, err := request(t,
+		respond(http.StatusOK, `{"order":"12345678903","status":"PROCESSED","accrual":5}`+" \r\n\t"), time.Second)
+
+	require.NoError(t, err)
+	assert.Equal(t, int64(500), result.Accrual().Kopecks())
 }
