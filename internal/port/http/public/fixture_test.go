@@ -24,6 +24,7 @@ const testUserID = int64(7)
 type fixture struct {
 	auth    *portmocks.MockAuthService
 	orders  *portmocks.MockOrderService
+	balance *portmocks.MockBalanceService
 	userID  int64
 	tokens  *configmocks.MockTokenConfig
 	cookies *configmocks.MockCookieConfig
@@ -37,6 +38,7 @@ func newFixture(t *testing.T) *fixture {
 	created := &fixture{
 		auth:    portmocks.NewMockAuthService(controller),
 		orders:  portmocks.NewMockOrderService(controller),
+		balance: portmocks.NewMockBalanceService(controller),
 		userID:  testUserID,
 		tokens:  configmocks.NewMockTokenConfig(controller),
 		cookies: configmocks.NewMockCookieConfig(controller),
@@ -52,6 +54,7 @@ func (f *fixture) dependencies() public.Dependencies {
 	return public.Dependencies{
 		Auth:           f.auth,
 		Orders:         f.orders,
+		Balance:        f.balance,
 		Authentication: f.authentication,
 		Tokens:         f.tokens,
 		Cookies:        f.cookies,
