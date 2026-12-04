@@ -40,9 +40,9 @@
 
 ## 2.4 cases: обработка начислений (gm-r3g.4)
 
-- [ ] 2.4.1 Объявить `AccrualStorage`, `AccrualClient`, `AccrualProcessor` в `cases` и моки в `internal/cases/mocks`; проект собирается
-- [ ] 2.4.2 Реализовать захват и обработку заказа; тесты на все статусы accrual, `204`, `429`, ошибку клиента и отсутствие сохранения без изменений
-- [ ] 2.4.3 Проверить группу: `gofmt`, `go vet ./...`, `golangci-lint run`, `go test ./...` без замечаний
+- [x] 2.4.1 Объявить `AccrualStorage`, `AccrualClient`, `AccrualProcessor` в `cases` и моки в `internal/cases/mocks`; проект собирается
+- [x] 2.4.2 Реализовать захват и обработку заказа; тесты на все статусы accrual, `204`, `429`, ошибку клиента и отсутствие сохранения без изменений
+- [x] 2.4.3 Проверить группу: `gofmt`, `go vet ./...`, `golangci-lint run`, `go test ./...` без замечаний
 
 ## 3.1 adapters: конфигурация (gm-qnu.1)
 
