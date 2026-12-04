@@ -1,0 +1,13 @@
+version: "2"
+
+linters:
+  enable:
+    - revive
+  settings:
+    revive:
+      rules:
+        # Задание требует документировать каждый пакет и всё экспортируемое.
+        - name: exported
+        - name: package-comments
+  exclusions:
+    generated: strict
