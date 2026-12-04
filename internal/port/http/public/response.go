@@ -43,6 +43,6 @@ func (s *Server) sendJSON(resp http.ResponseWriter, req *http.Request, payload a
 	resp.Header().Set(headerContentType, mediaTypeJSON)
 
 	if _, err = resp.Write(body); err != nil {
-		s.log.Warn("write response", "uri", req.RequestURI, "error", err.Error())
+		s.log.Warn("write response", "uri", req.URL.Path, "error", err.Error())
 	}
 }

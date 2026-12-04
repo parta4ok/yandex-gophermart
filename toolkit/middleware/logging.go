@@ -9,8 +9,9 @@ import (
 	"github.com/parta4ok/yandex-gophermart/toolkit/logger"
 )
 
-// Logging записывает по одному сообщению о каждом обработанном запросе. Тела и
-// заголовки не записываются, поэтому пароли и токены в журнал не попадают.
+// Logging записывает по одному сообщению о каждом обработанном запросе. Тела,
+// заголовки и параметры запроса не записываются, поэтому переданные в них пароли
+// и токены в журнал не попадают.
 type Logging struct {
 	log logger.Logger
 }
@@ -25,7 +26,7 @@ func NewLogging(log logger.Logger) (*Logging, error) {
 	return &Logging{log: log}, nil
 }
 
-// Handler оборачивает next журналированием: адрес, метод, длительность, статус и
+// Handler оборачивает next журналированием: путь без параметров, метод, длительность, статус и
 // размер ответа.
 func (l *Logging) Handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
@@ -40,7 +41,7 @@ func (l *Logging) Handler(next http.Handler) http.Handler {
 		}
 
 		l.log.Info("request handled",
-			"uri", req.RequestURI,
+			"uri", req.URL.Path,
 			"method", req.Method,
 			"duration", time.Since(started),
 			"status", status,

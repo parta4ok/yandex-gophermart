@@ -79,6 +79,6 @@ func (a *Authentication) token(req *http.Request) (string, bool) {
 
 // reject отвечает статусом 401. Токен в журнал не записывается.
 func (a *Authentication) reject(resp http.ResponseWriter, req *http.Request, reason string) {
-	a.log.Debug("request is not authenticated", "uri", req.RequestURI, "reason", reason)
+	a.log.Debug("request is not authenticated", "uri", req.URL.Path, "reason", reason)
 	http.Error(resp, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 }

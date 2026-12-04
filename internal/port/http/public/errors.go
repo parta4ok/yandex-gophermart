@@ -37,9 +37,9 @@ func (r *ErrorResponder) Respond(resp http.ResponseWriter, req *http.Request, er
 
 		return
 	case http.StatusInternalServerError:
-		r.log.Error("request failed", "uri", req.RequestURI, "method", req.Method, "error", err.Error())
+		r.log.Error("request failed", "uri", req.URL.Path, "method", req.Method, "error", err.Error())
 	default:
-		r.log.Debug("request rejected", "uri", req.RequestURI, "status", status, "error", err.Error())
+		r.log.Debug("request rejected", "uri", req.URL.Path, "status", status, "error", err.Error())
 	}
 
 	http.Error(resp, http.StatusText(status), status)
