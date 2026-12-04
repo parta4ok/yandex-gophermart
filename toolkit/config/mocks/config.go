@@ -182,6 +182,20 @@ func (mr *MockWorkerPoolConfigMockRecorder) BatchSize() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "BatchSize", reflect.TypeOf((*MockWorkerPoolConfig)(nil).BatchSize))
 }
 
+// LeaseDuration mocks base method.
+func (m *MockWorkerPoolConfig) LeaseDuration() time.Duration {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LeaseDuration")
+	ret0, _ := ret[0].(time.Duration)
+	return ret0
+}
+
+// LeaseDuration indicates an expected call of LeaseDuration.
+func (mr *MockWorkerPoolConfigMockRecorder) LeaseDuration() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LeaseDuration", reflect.TypeOf((*MockWorkerPoolConfig)(nil).LeaseDuration))
+}
+
 // PollInterval mocks base method.
 func (m *MockWorkerPoolConfig) PollInterval() time.Duration {
 	m.ctrl.T.Helper()

@@ -36,9 +36,12 @@ type WorkerPoolConfig interface {
 	BatchSize() int
 	// PollInterval возвращает паузу между получениями заданий.
 	PollInterval() time.Duration
-	// RetryDelay возвращает, через какое время незавершённое задание можно
-	// получить повторно.
+	// RetryDelay возвращает паузу между окончанием обработки незавершённого
+	// задания и его повторной выдачей.
 	RetryDelay() time.Duration
+	// LeaseDuration возвращает, на сколько полученное задание закрепляется за
+	// обработчиком; дольше этого обработка не длится.
+	LeaseDuration() time.Duration
 }
 
 // TokenConfig настраивает токены аутентификации.

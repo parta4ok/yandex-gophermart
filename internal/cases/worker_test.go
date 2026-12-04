@@ -3,7 +3,6 @@ package cases_test
 import (
 	"context"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -21,6 +20,8 @@ import (
 	"github.com/parta4ok/yandex-gophermart/toolkit/logger/noop"
 )
 
+const lease = 30 * time.Second
+
 func poolSettings(t *testing.T, count, batch int) *configmocks.MockWorkerPoolConfig {
 	t.Helper()
 
@@ -29,6 +30,7 @@ func poolSettings(t *testing.T, count, batch int) *configmocks.MockWorkerPoolCon
 	config.EXPECT().BatchSize().Return(batch).AnyTimes()
 	config.EXPECT().PollInterval().Return(time.Second).AnyTimes()
 	config.EXPECT().RetryDelay().Return(time.Second).AnyTimes()
+	config.EXPECT().LeaseDuration().Return(lease).AnyTimes()
 
 	return config
 }
@@ -97,33 +99,180 @@ func TestPauseGateIsInterrupted(t *testing.T) {
 	})
 }
 
-func TestWorkerLimitsConcurrency(t *testing.T) {
+// queue ведёт себя как хранилище заказов: выдаёт только заказы, срок которых
+// наступил, закрепляет их на время аренды и учитывает отсрочки.
+type queue struct {
+	mutex  sync.Mutex
+	orders []*entities.Order
+	due    map[*entities.Order]time.Time
+	limits []int
+}
+
+func newQueue(orders []*entities.Order) *queue {
+	return &queue{orders: orders, due: map[*entities.Order]time.Time{}}
+}
+
+func (q *queue) claim(_ context.Context, limit int, duration time.Duration) ([]*entities.Order, error) {
+	q.mutex.Lock()
+	defer q.mutex.Unlock()
+
+	q.limits = append(q.limits, limit)
+
+	var claimed []*entities.Order
+
+	for _, order := range q.orders {
+		if len(claimed) < limit && !time.Now().Before(q.due[order]) {
+			q.due[order] = time.Now().Add(duration)
+			claimed = append(claimed, order)
+		}
+	}
+
+	return claimed, nil
+}
+
+func (q *queue) postpone(_ context.Context, order *entities.Order, delay time.Duration) error {
+	q.mutex.Lock()
+	defer q.mutex.Unlock()
+
+	q.due[order] = time.Now().Add(delay)
+
+	return nil
+}
+
+// serve подключает очередь к моку обработчика.
+func (q *queue) serve(processor *mocks.MockAccrualProcessor) {
+	processor.EXPECT().Claim(gomock.Any(), gomock.Any(), lease).DoAndReturn(q.claim).AnyTimes()
+	processor.EXPECT().Postpone(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(q.postpone).AnyTimes()
+}
+
+// polls записывает моменты опросов и наибольшее число одновременных.
+type polls struct {
+	mutex   sync.Mutex
+	started time.Time
+	at      []time.Duration
+	active  map[*entities.Order]int
+	running int
+	peak    int
+	overlap bool
+}
+
+func newPolls() *polls {
+	return &polls{started: time.Now(), active: map[*entities.Order]int{}}
+}
+
+// run изображает опрос длительностью duration и возвращает его порядковый номер.
+func (p *polls) run(order *entities.Order, duration time.Duration) int {
+	p.mutex.Lock()
+	p.at = append(p.at, time.Since(p.started))
+	index := len(p.at)
+	p.active[order]++
+	p.running++
+	p.peak = max(p.peak, p.running)
+	p.overlap = p.overlap || p.active[order] > 1
+	p.mutex.Unlock()
+
+	time.Sleep(duration)
+
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+
+	p.active[order]--
+	p.running--
+
+	return index
+}
+
+func TestWorkerDoesNotPollSlowOrderTwice(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
 		processor := mocks.NewMockAccrualProcessor(gomock.NewController(t))
-		orders := pendingOrders(t, 10)
+		orders := newQueue(pendingOrders(t, 1))
+		orders.serve(processor)
 
-		var active, peak, processed atomic.Int32
-
-		gomock.InOrder(
-			processor.EXPECT().Claim(gomock.Any(), 10, time.Second).Return(orders, nil),
-			processor.EXPECT().Claim(gomock.Any(), 10, time.Second).Return(nil, nil).AnyTimes(),
-		)
+		history := newPolls()
 		processor.EXPECT().Process(gomock.Any(), gomock.Any()).DoAndReturn(
-			func(context.Context, *entities.Order) error {
-				current := active.Add(1)
-				for seen := peak.Load(); current > seen && !peak.CompareAndSwap(seen, current); seen = peak.Load() {
-				}
-
-				time.Sleep(time.Second)
-				active.Add(-1)
-				processed.Add(1)
+			func(_ context.Context, order *entities.Order) error {
+				history.run(order, 5*time.Second)
 
 				return nil
-			}).Times(len(orders))
+			}).AnyTimes()
 
-		worker, err := cases.NewWorker(processor, poolSettings(t, 3, 10), noop.NewLogger())
+		worker, err := cases.NewWorker(processor, poolSettings(t, 2, 32), noop.NewLogger())
+		require.NoError(t, err)
+
+		stop := run(t, worker)
+
+		time.Sleep(14 * time.Second)
+		stop()
+
+		assert.False(t, history.overlap, "one order is never polled twice at the same time")
+		assert.Equal(t, []time.Duration{0, 6 * time.Second, 12 * time.Second}, history.at,
+			"the retry delay starts after the previous poll ends")
+	})
+}
+
+func TestWorkerClaimsOnlyForFreeConsumers(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct{ count, batch, want int }{{count: 3, batch: 10, want: 3}, {count: 5, batch: 2, want: 2}} {
+		synctest.Test(t, func(t *testing.T) {
+			processor := mocks.NewMockAccrualProcessor(gomock.NewController(t))
+			orders := newQueue(pendingOrders(t, 10))
+			orders.serve(processor)
+
+			history := newPolls()
+			processor.EXPECT().Process(gomock.Any(), gomock.Any()).DoAndReturn(
+				func(_ context.Context, order *entities.Order) error {
+					history.run(order, 10*time.Second)
+
+					return nil
+				}).AnyTimes()
+
+			worker, err := cases.NewWorker(processor, poolSettings(t, test.count, test.batch), noop.NewLogger())
+			require.NoError(t, err)
+
+			stop := run(t, worker)
+
+			time.Sleep(5 * time.Second)
+			synctest.Wait()
+
+			orders.mutex.Lock()
+			assert.Equal(t, test.want, orders.limits[0])
+			assert.Len(t, orders.due, test.count, "nothing waits in a queue behind busy consumers")
+			orders.mutex.Unlock()
+
+			stop()
+
+			assert.Equal(t, test.count, history.peak)
+		})
+	}
+}
+
+func TestWorkerLimitsProcessingByLease(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		processor := mocks.NewMockAccrualProcessor(gomock.NewController(t))
+		orders := newQueue(pendingOrders(t, 1))
+		orders.serve(processor)
+
+		started := time.Now()
+
+		var interrupted time.Duration
+
+		gomock.InOrder(
+			processor.EXPECT().Process(gomock.Any(), gomock.Any()).DoAndReturn(
+				func(ctx context.Context, _ *entities.Order) error {
+					<-ctx.Done()
+					interrupted = time.Since(started)
+
+					return ctx.Err()
+				}),
+			processor.EXPECT().Process(gomock.Any(), gomock.Any()).Return(nil).AnyTimes(),
+		)
+
+		worker, err := cases.NewWorker(processor, poolSettings(t, 2, 2), noop.NewLogger())
 		require.NoError(t, err)
 
 		stop := run(t, worker)
@@ -131,8 +280,7 @@ func TestWorkerLimitsConcurrency(t *testing.T) {
 		time.Sleep(time.Minute)
 		stop()
 
-		assert.Equal(t, int32(3), peak.Load())
-		assert.Equal(t, int32(10), processed.Load())
+		assert.Equal(t, lease, interrupted)
 	})
 }
 
@@ -145,53 +293,75 @@ func TestWorkerPausesAfterRateLimit(t *testing.T) {
 		log := logmocks.NewMockLogger(controller)
 		log.EXPECT().Warn("accrual requests paused", "pause", time.Minute)
 
-		var (
-			mutex  sync.Mutex
-			calls  []time.Duration
-			claims atomic.Int32
-		)
+		orders := newQueue(pendingOrders(t, 1))
+		orders.serve(processor)
 
-		started := time.Now()
-		orders := pendingOrders(t, 3)
-
-		processor.EXPECT().Claim(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
-			func(context.Context, int, time.Duration) ([]*entities.Order, error) {
-				if claims.Add(1) == 1 {
-					return orders, nil
-				}
-
-				return nil, nil
-			}).AnyTimes()
+		history := newPolls()
 		processor.EXPECT().Process(gomock.Any(), gomock.Any()).DoAndReturn(
-			func(context.Context, *entities.Order) error {
-				mutex.Lock()
-				defer mutex.Unlock()
-
-				calls = append(calls, time.Since(started))
-				if len(calls) == 1 {
+			func(_ context.Context, order *entities.Order) error {
+				if history.run(order, 0) == 1 {
 					return errors.Wrap(entities.NewRateLimitError(time.Minute), "process")
 				}
 
 				return nil
-			}).Times(3)
+			}).AnyTimes()
 
-		worker, err := cases.NewWorker(processor, poolSettings(t, 1, 3), log)
+		worker, err := cases.NewWorker(processor, poolSettings(t, 2, 2), log)
 		require.NoError(t, err)
 
 		stop := run(t, worker)
 
-		time.Sleep(59 * time.Second)
-		synctest.Wait()
-		assert.Equal(t, int32(1), claims.Load(), "no new batch during the pause")
+		time.Sleep(61500 * time.Millisecond)
+		stop()
+
+		assert.Equal(t, []time.Duration{0, time.Minute, 61 * time.Second}, history.at)
+	})
+}
+
+func TestWorkerReleasesOrderClaimedBeforePause(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		processor := mocks.NewMockAccrualProcessor(gomock.NewController(t))
+		orders := pendingOrders(t, 2)
+		started := time.Now()
+
+		var released time.Duration
+
+		gomock.InOrder(
+			processor.EXPECT().Claim(gomock.Any(), 2, lease).Return(orders[:1], nil),
+			// Пока выполняется второй захват, первый опрос получает 429.
+			processor.EXPECT().Claim(gomock.Any(), 1, lease).DoAndReturn(
+				func(context.Context, int, time.Duration) ([]*entities.Order, error) {
+					time.Sleep(time.Second)
+
+					return orders[1:], nil
+				}),
+			processor.EXPECT().Claim(gomock.Any(), gomock.Any(), lease).Return(nil, nil).AnyTimes(),
+		)
+		processor.EXPECT().Process(gomock.Any(), orders[0]).DoAndReturn(
+			func(context.Context, *entities.Order) error {
+				time.Sleep(1500 * time.Millisecond)
+
+				return entities.NewRateLimitError(time.Minute)
+			})
+		processor.EXPECT().Postpone(gomock.Any(), orders[0], time.Minute).Return(nil)
+		processor.EXPECT().Postpone(gomock.Any(), orders[1], gomock.Any()).DoAndReturn(
+			func(_ context.Context, _ *entities.Order, delay time.Duration) error {
+				released = time.Since(started) + delay
+
+				return nil
+			})
+
+		worker, err := cases.NewWorker(processor, poolSettings(t, 2, 2), noop.NewLogger())
+		require.NoError(t, err)
+
+		stop := run(t, worker)
 
 		time.Sleep(10 * time.Second)
 		stop()
 
-		mutex.Lock()
-		defer mutex.Unlock()
-
-		assert.Equal(t, []time.Duration{0, time.Minute, time.Minute}, calls)
-		assert.Greater(t, claims.Load(), int32(1))
+		assert.Equal(t, 61500*time.Millisecond, released, "the order is postponed to the end of the pause")
 	})
 }
 
@@ -206,18 +376,20 @@ func TestWorkerContinuesAfterErrors(t *testing.T) {
 
 		gomock.InOrder(
 			processor.EXPECT().Claim(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, errBroken),
-			processor.EXPECT().Claim(gomock.Any(), gomock.Any(), gomock.Any()).Return(orders, nil),
+			processor.EXPECT().Claim(gomock.Any(), gomock.Any(), gomock.Any()).Return(orders[:1], nil),
+			processor.EXPECT().Claim(gomock.Any(), gomock.Any(), gomock.Any()).Return(orders[1:], nil),
 			processor.EXPECT().Claim(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes(),
 		)
-		gomock.InOrder(
-			processor.EXPECT().Process(gomock.Any(), orders[0]).Return(entities.ErrNotFound),
-			processor.EXPECT().Process(gomock.Any(), orders[1]).Return(errBroken),
-		)
+		processor.EXPECT().Process(gomock.Any(), orders[0]).Return(entities.ErrNotFound)
+		processor.EXPECT().Process(gomock.Any(), orders[1]).Return(errBroken)
+		processor.EXPECT().Postpone(gomock.Any(), orders[0], time.Second).Return(errBroken)
+		processor.EXPECT().Postpone(gomock.Any(), orders[1], time.Second).Return(nil)
 		log.EXPECT().Error("claim orders", "error", errBroken.Error())
 		log.EXPECT().Debug("order is not registered in accrual", "order", orderNumber)
+		log.EXPECT().Warn("postpone order", "order", orderNumber, "error", errBroken.Error())
 		log.EXPECT().Warn("process order", "order", orderNumber, "error", errBroken.Error())
 
-		worker, err := cases.NewWorker(processor, poolSettings(t, 1, 2), log)
+		worker, err := cases.NewWorker(processor, poolSettings(t, 1, 1), log)
 		require.NoError(t, err)
 
 		stop := run(t, worker)
@@ -232,20 +404,22 @@ func TestWorkerStopsDuringPauseAndProcessing(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		processor := mocks.NewMockAccrualProcessor(gomock.NewController(t))
-		orders := pendingOrders(t, 5)
+		orders := newQueue(pendingOrders(t, 2))
+		orders.serve(processor)
 
-		processor.EXPECT().Claim(gomock.Any(), gomock.Any(), gomock.Any()).Return(orders, nil)
-		gomock.InOrder(
-			processor.EXPECT().Process(gomock.Any(), gomock.Any()).Return(entities.NewRateLimitError(time.Hour)),
-			processor.EXPECT().Process(gomock.Any(), gomock.Any()).DoAndReturn(
-				func(ctx context.Context, _ *entities.Order) error {
-					<-ctx.Done()
+		history := newPolls()
+		processor.EXPECT().Process(gomock.Any(), gomock.Any()).DoAndReturn(
+			func(ctx context.Context, order *entities.Order) error {
+				if history.run(order, 0) == 1 {
+					return entities.NewRateLimitError(time.Hour)
+				}
 
-					return ctx.Err()
-				}).MaxTimes(1),
-		)
+				<-ctx.Done()
 
-		worker, err := cases.NewWorker(processor, poolSettings(t, 2, 5), noop.NewLogger())
+				return ctx.Err()
+			}).MaxTimes(2)
+
+		worker, err := cases.NewWorker(processor, poolSettings(t, 2, 2), noop.NewLogger())
 		require.NoError(t, err)
 
 		started := time.Now()

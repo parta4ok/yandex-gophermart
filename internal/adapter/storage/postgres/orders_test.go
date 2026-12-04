@@ -32,6 +32,7 @@ func TestStorageRejectsOrderCallsBeforeStart(t *testing.T) {
 	require.Error(t, storage.AddOrder(t.Context(), order))
 	require.ErrorIs(t, storage.AddOrder(t.Context(), nil), entities.ErrInvalidParam)
 	require.Error(t, storage.SaveResult(t.Context(), order))
+	require.Error(t, storage.Postpone(t.Context(), number, time.Second))
 	require.ErrorIs(t, storage.SaveResult(t.Context(), nil), entities.ErrInvalidParam)
 
 	_, err = storage.OrdersByUser(t.Context(), 1)

@@ -239,6 +239,40 @@ func TestClaimPendingConcurrently(t *testing.T) {
 	assert.NotEmpty(t, seen)
 }
 
+func TestPostpone(t *testing.T) {
+	t.Parallel()
+
+	temporary := newDatabase(t)
+	storage := temporary.start(t)
+	owner := createUser(t, storage, "owner")
+	order := addOrder(t, storage, firstNumber, owner)
+
+	claimed, err := storage.ClaimPending(t.Context(), 1, time.Hour)
+	require.NoError(t, err)
+	require.Len(t, claimed, 1)
+
+	require.NoError(t, storage.Postpone(t.Context(), order.Number(), time.Microsecond))
+
+	claimed, err = storage.ClaimPending(t.Context(), 1, time.Hour)
+	require.NoError(t, err)
+	assert.Len(t, claimed, 1, "the lease is replaced by the shorter delay")
+
+	require.NoError(t, storage.Postpone(t.Context(), order.Number(), time.Hour))
+
+	claimed, err = storage.ClaimPending(t.Context(), 1, time.Hour)
+	require.NoError(t, err)
+	assert.Empty(t, claimed)
+
+	require.NoError(t, order.SetState(entities.OrderStatusInvalid, entities.Money{}))
+	require.NoError(t, storage.SaveResult(t.Context(), order))
+
+	const postponedQuery = "SELECT count(*) FROM orders WHERE next_check_at > now() + interval '30 minutes'"
+
+	before := temporary.count(t, postponedQuery)
+	require.NoError(t, storage.Postpone(t.Context(), order.Number(), time.Microsecond))
+	assert.Equal(t, before, temporary.count(t, postponedQuery), "a finished order is not changed")
+}
+
 func TestSaveResultCreditsBalanceOnce(t *testing.T) {
 	t.Parallel()
 

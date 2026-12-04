@@ -190,3 +190,19 @@ func TestAccrualServiceProcessFailures(t *testing.T) {
 	fixture.storage.EXPECT().SaveResult(gomock.Any(), order).Return(errBroken)
 	require.ErrorIs(t, fixture.service.Process(t.Context(), order), errBroken)
 }
+
+func TestAccrualServicePostpone(t *testing.T) {
+	t.Parallel()
+
+	fixture := newAccrualFixture(t)
+	order := pendingOrder(t, entities.OrderStatusNew)
+
+	fixture.storage.EXPECT().Postpone(gomock.Any(), order.Number(), time.Second).Return(nil)
+	require.NoError(t, fixture.service.Postpone(t.Context(), order, time.Second))
+
+	fixture.storage.EXPECT().Postpone(gomock.Any(), order.Number(), time.Second).Return(errBroken)
+	require.ErrorIs(t, fixture.service.Postpone(t.Context(), order, time.Second), errBroken)
+
+	require.ErrorIs(t, fixture.service.Postpone(t.Context(), nil, time.Second), entities.ErrInvalidParam)
+	require.ErrorIs(t, fixture.service.Postpone(t.Context(), order, 0), entities.ErrInvalidParam)
+}
