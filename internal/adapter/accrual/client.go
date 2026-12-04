@@ -108,8 +108,20 @@ func (c *Client) OrderAccrual(
 // decode разбирает тело успешного ответа и проверяет, что оно относится к
 // запрошенному заказу.
 func (c *Client) decode(body io.Reader, number entities.OrderNumber) (*entities.AccrualResult, error) {
+	// Лишний байт сверх ограничения отличает слишком большой ответ от ответа
+	// предельного размера.
+	data, err := io.ReadAll(io.LimitReader(body, maxResponseSize+1))
+	if err != nil {
+		return nil, errors.Wrap(err, "order accrual: read response")
+	}
+
+	if len(data) > maxResponseSize {
+		return nil, errors.New("order accrual: response is too large")
+	}
+
+	// json.Unmarshal, в отличие от Decoder, отклоняет данные после объекта.
 	var payload orderResponse
-	if err := json.NewDecoder(io.LimitReader(body, maxResponseSize)).Decode(&payload); err != nil {
+	if err = json.Unmarshal(data, &payload); err != nil {
 		return nil, errors.Wrap(err, "order accrual: decode response")
 	}
 
