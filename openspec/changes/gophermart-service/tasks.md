@@ -52,8 +52,8 @@
 
 ## 3.2 toolkit: логгер (gm-qnu.2)
 
-- [ ] 3.2.1 Объявить порт `Logger` с моком в `toolkit/logger/mocks`, реализовать `zaplog` и `noop`; тесты на уровни, поля и неверный уровень
-- [ ] 3.2.2 Проверить группу: `gofmt`, `go vet ./...`, `golangci-lint run`, `go test ./...` без замечаний
+- [x] 3.2.1 Объявить порт `Logger` с моком в `toolkit/logger/mocks`, реализовать `zaplog` и `noop`; тесты на уровни, поля и неверный уровень
+- [x] 3.2.2 Проверить группу: `gofmt`, `go vet ./...`, `golangci-lint run`, `go test ./...` без замечаний
 
 ## 3.3 adapters: PostgreSQL, пул, миграции, пользователи (gm-qnu.3)
 
