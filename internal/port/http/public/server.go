@@ -21,6 +21,11 @@ const maxBodySize = 1 << 20
 type Dependencies struct {
 	// Auth регистрирует пользователей и выполняет вход.
 	Auth port.AuthService
+	// Orders принимает номера заказов и выдаёт их список.
+	Orders port.OrderService
+	// Authentication защищает маршруты пользователя: пропускает только
+	// аутентифицированные запросы и помещает пользователя в контекст.
+	Authentication func(http.Handler) http.Handler
 	// Tokens задаёт срок жизни cookie с токеном.
 	Tokens config.TokenConfig
 	// Cookies настраивает cookie с токеном.
@@ -32,6 +37,8 @@ type Server struct {
 	router       *chi.Mux
 	listener     *Listener
 	errors       *ErrorResponder
+	log          logger.Logger
+	users        middleware.Users
 	dependencies Dependencies
 }
 
@@ -44,7 +51,12 @@ func NewServer(settings config.HTTPServerConfig, log logger.Logger, dependencies
 		return nil, errors.Wrap(entities.ErrInvalidParam, "new server: dependency is nil")
 	}
 
-	server := &Server{router: chi.NewRouter(), dependencies: dependencies}
+	server := &Server{
+		router:       chi.NewRouter(),
+		log:          log,
+		users:        middleware.NewUsers(),
+		dependencies: dependencies,
+	}
 
 	if err := server.useMiddleware(log); err != nil {
 		return nil, errors.Wrap(err, "new server")
@@ -87,11 +99,17 @@ func (s *Server) Stop(ctx context.Context) error {
 func (s *Server) registerRoutes() {
 	s.router.Method(http.MethodPost, pathRegister, http.HandlerFunc(s.register))
 	s.router.Method(http.MethodPost, pathLogin, http.HandlerFunc(s.login))
+
+	s.router.Group(func(protected chi.Router) {
+		protected.Use(s.dependencies.Authentication)
+		protected.Method(http.MethodPost, pathOrders, http.HandlerFunc(s.uploadOrder))
+		protected.Method(http.MethodGet, pathOrders, http.HandlerFunc(s.listOrders))
+	})
 }
 
 // complete сообщает, что заданы все зависимости.
 func (d Dependencies) complete() bool {
-	return d.Auth != nil && d.Tokens != nil && d.Cookies != nil
+	return d.Auth != nil && d.Orders != nil && d.Authentication != nil && d.Tokens != nil && d.Cookies != nil
 }
 
 // useMiddleware подключает общие обработчики. Порядок важен: журнал видит итог

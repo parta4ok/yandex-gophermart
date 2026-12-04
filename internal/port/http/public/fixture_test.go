@@ -15,11 +15,16 @@ import (
 	portmocks "github.com/parta4ok/yandex-gophermart/internal/port/mocks"
 	configmocks "github.com/parta4ok/yandex-gophermart/toolkit/config/mocks"
 	"github.com/parta4ok/yandex-gophermart/toolkit/logger/noop"
+	"github.com/parta4ok/yandex-gophermart/toolkit/middleware"
 )
+
+const testUserID = int64(7)
 
 // fixture — зависимости сервера, замененные моками.
 type fixture struct {
 	auth    *portmocks.MockAuthService
+	orders  *portmocks.MockOrderService
+	userID  int64
 	tokens  *configmocks.MockTokenConfig
 	cookies *configmocks.MockCookieConfig
 	secure  bool
@@ -31,6 +36,8 @@ func newFixture(t *testing.T) *fixture {
 	controller := gomock.NewController(t)
 	created := &fixture{
 		auth:    portmocks.NewMockAuthService(controller),
+		orders:  portmocks.NewMockOrderService(controller),
+		userID:  testUserID,
 		tokens:  configmocks.NewMockTokenConfig(controller),
 		cookies: configmocks.NewMockCookieConfig(controller),
 	}
@@ -42,7 +49,25 @@ func newFixture(t *testing.T) *fixture {
 }
 
 func (f *fixture) dependencies() public.Dependencies {
-	return public.Dependencies{Auth: f.auth, Tokens: f.tokens, Cookies: f.cookies}
+	return public.Dependencies{
+		Auth:           f.auth,
+		Orders:         f.orders,
+		Authentication: f.authentication,
+		Tokens:         f.tokens,
+		Cookies:        f.cookies,
+	}
+}
+
+// authentication подменяет проверку токена: считает запрос выполненным от имени
+// userID, а при нуле пропускает его без пользователя.
+func (f *fixture) authentication(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
+		if f.userID != 0 {
+			req = req.WithContext(middleware.NewUserContext(req.Context(), f.userID))
+		}
+
+		next.ServeHTTP(resp, req)
+	})
 }
 
 // do выполняет запрос к серверу с зависимостями fixture.
