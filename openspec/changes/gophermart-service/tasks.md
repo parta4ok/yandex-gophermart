@@ -70,9 +70,9 @@
 
 ## 3.5 adapters: PostgreSQL, баланс и списания (gm-qnu.5)
 
-- [ ] 3.5.1 Добавить в `pkg/migrations/postgres` миграцию `withdrawals`; тест подтверждает `up` и `down` на настоящей PostgreSQL
-- [ ] 3.5.2 Реализовать `BalanceStorage`; тесты на настоящей PostgreSQL: успех, повторный номер, нехватку средств, одновременные списания без ухода в минус, откат и сортировку
-- [ ] 3.5.3 Проверить группу: `gofmt`, `go vet ./...`, `golangci-lint run`, `go test ./...`, `go test -tags=integration ./internal/adapter/storage/...` без замечаний
+- [x] 3.5.1 Добавить в `pkg/migrations/postgres` миграцию `withdrawals`; тест подтверждает `up` и `down` на настоящей PostgreSQL
+- [x] 3.5.2 Реализовать `BalanceStorage`; тесты на настоящей PostgreSQL: успех, повторный номер, нехватку средств, одновременные списания без ухода в минус, откат и сортировку
+- [x] 3.5.3 Проверить группу: `gofmt`, `go vet ./...`, `golangci-lint run`, `go test ./...`, `go test -tags=integration ./internal/adapter/storage/...` без замечаний
 
 ## 3.6 adapters: клиент accrual (gm-qnu.6)
 
