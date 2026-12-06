@@ -21,3 +21,14 @@ vendor/
 # IDEs directories
 .idea
 .vscode
+
+
+# Local agent guidance
+CLAUDE.md
+
+# Runtime configuration
+config/*.yml
+!config/*.example.yml
+
+# Coverage profiles
+cover*.out
